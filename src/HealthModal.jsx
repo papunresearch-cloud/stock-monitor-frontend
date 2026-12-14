@@ -164,9 +164,10 @@ export default function HealthModal({
   const startEpochVal = sys.start_epoch ? parseFloat(sys.start_epoch) : null;
   const stopEpochVal = sys.stop_epoch ? parseFloat(sys.stop_epoch) : null;
   const isActiveSession = Boolean(
-    startEpochVal &&
-    (isBackendAlive || sys.backend_power === 'RUNNING') &&
-    (!stopEpochVal || startEpochVal > stopEpochVal)
+    startEpochVal && (
+      isBackendAlive ||
+      (sys.backend_power === 'RUNNING' && (!stopEpochVal || startEpochVal >= stopEpochVal))
+    )
   );
 
   let runningHoursValue = '0.00';
