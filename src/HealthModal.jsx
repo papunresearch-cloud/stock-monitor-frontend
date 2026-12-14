@@ -32,6 +32,7 @@ export default function HealthModal({
   frontendStatus 
 }) {
   const [currentIstTime, setCurrentIstTime] = useState('');
+  const [nowEpoch, setNowEpoch] = useState(() => Date.now() / 1000);
   const [calendarHolidays, setCalendarHolidays] = useState(NSE_HOLIDAYS_2026);
   const [stocksData, setStocksData] = useState(null);
   const [nseiParamTime, setNseiParamTime] = useState('Fetching...');
@@ -61,6 +62,7 @@ export default function HealthModal({
       const ss = parts.find(p => p.type === 'second')?.value || '00';
 
       setCurrentIstTime(`${d}.${m}.${y} || ${hh}:${mm}:${ss}`);
+      setNowEpoch(now.getTime() / 1000);
     };
 
     updateClock();
@@ -152,9 +154,32 @@ export default function HealthModal({
   let lagSeconds = null;
   let isBackendAlive = false;
   if (sys.heartbeat_epoch) {
-    const nowEpoch = Date.now() / 1000;
     lagSeconds = Math.max(0, Math.round(nowEpoch - parseFloat(sys.heartbeat_epoch)));
     isBackendAlive = lagSeconds <= 360;
+  }
+
+  // Render Server Lifecycle Telemetry (Start, Stop, Running Hours)
+  const lastStartTime = sys.last_start_time || 'No record';
+  const lastStopTime = sys.last_stop_time || 'No record';
+  const startEpochVal = sys.start_epoch ? parseFloat(sys.start_epoch) : null;
+  const stopEpochVal = sys.stop_epoch ? parseFloat(sys.stop_epoch) : null;
+  const isActiveSession = Boolean(
+    startEpochVal &&
+    (isBackendAlive || sys.backend_power === 'RUNNING') &&
+    (!stopEpochVal || startEpochVal > stopEpochVal)
+  );
+
+  let runningHoursValue = '0.00';
+  let runningHoursLabel = 'No session recorded';
+  if (isActiveSession) {
+    runningHoursValue = Math.max(0, (nowEpoch - startEpochVal) / 3600).toFixed(2);
+    runningHoursLabel = 'Active Session Uptime';
+  } else if (sys.last_running_hours !== undefined && sys.last_running_hours !== null) {
+    runningHoursValue = Math.max(0, parseFloat(sys.last_running_hours) || 0).toFixed(2);
+    runningHoursLabel = 'Last Completed Session';
+  } else if (startEpochVal && stopEpochVal && stopEpochVal >= startEpochVal) {
+    runningHoursValue = ((stopEpochVal - startEpochVal) / 3600).toFixed(2);
+    runningHoursLabel = 'Last Completed Session';
   }
 
   // Screener Database details resolution
@@ -464,6 +489,44 @@ export default function HealthModal({
                 </div>
                 <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>
                   DB Data Date: <span style={{ color: '#c084fc', fontWeight: 'bold' }}>{screenerDbDate}</span>
+                </div>
+              </div>
+
+            </div>
+
+            {/* ROW 3: RENDER LIFECYCLE (LAST START, LAST STOP, RUNNING HOURS) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
+
+              {/* Last Server Start Time */}
+              <div style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '8px', border: '1px solid #1f2937' }}>
+                <div style={{ color: '#9ca3af', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Last Render Start Time</div>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', marginTop: '4px', color: '#22c55e', fontFamily: 'monospace' }}>
+                  {lastStartTime}
+                </div>
+                <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>
+                  Lifecycle: <span style={{ color: isActiveSession ? '#22c55e' : '#9ca3af', fontWeight: 'bold' }}>{isActiveSession ? 'CURRENTLY ACTIVE' : 'LAST BOOT'}</span>
+                </div>
+              </div>
+
+              {/* Last Server Stop Time */}
+              <div style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '8px', border: '1px solid #1f2937' }}>
+                <div style={{ color: '#9ca3af', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Last Render Stop Time</div>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', marginTop: '4px', color: '#f87171', fontFamily: 'monospace' }}>
+                  {lastStopTime}
+                </div>
+                <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>
+                  Shutdown: <span style={{ color: '#fca5a5', fontWeight: 'bold' }}>SIGTERM / IDLE</span>
+                </div>
+              </div>
+
+              {/* Server Running Hours */}
+              <div style={{ backgroundColor: '#111827', padding: '14px 16px', borderRadius: '8px', border: '1px solid #1f2937' }}>
+                <div style={{ color: '#9ca3af', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Render Running Hours</div>
+                <div style={{ fontSize: '16px', fontWeight: 'bold', marginTop: '4px', color: '#00E676', fontFamily: 'monospace' }}>
+                  {runningHoursValue} hrs
+                </div>
+                <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>
+                  Duration: <span style={{ color: isActiveSession ? '#00E676' : '#f59e0b', fontWeight: 'bold' }}>{runningHoursLabel}</span>
                 </div>
               </div>
 
